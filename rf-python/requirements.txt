@@ -1,0 +1,3 @@
+sionna-rt>=1.2
+numpy
+matplotlib

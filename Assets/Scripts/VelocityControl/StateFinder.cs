@@ -1,69 +1,48 @@
-﻿using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
-[System.Serializable]
+// Reads the drone's attitude, altitude and velocities for VelocityControl.
+// Updated for Unity 6 (Rigidbody.velocity -> Rigidbody.linearVelocity).
 public class StateFinder : MonoBehaviour {
-//	public float Pitch; // The current pitch for the given transform in radians
-//	public float Roll; // The current roll for the given transform in radians
-//	public float Yaw; // The current Yaw for the given transform in radians
-	public float Altitude; // The current altitude from the zero position
-	public Vector3 Angles;
-	public Vector3 VelocityVector; // Velocity vector
-	public Vector3 AngularVelocityVector; // Angular Velocity
-	public Vector3 Inertia;
-	public float Mass;
 
-	private bool flag = true; // Only get mass and inertia once 
+    public float Altitude;                 // world Y of the drone, m
+    public Vector3 Angles;                 // (pitch, yaw deg, roll), small-angle
+    public Vector3 VelocityVector;         // drone-frame linear velocity, m/s
+    public Vector3 AngularVelocityVector;  // drone-frame angular velocity, rad/s
+    public Vector3 Inertia;
+    public float Mass;
 
-	public VelocityControl vc; // linked externally
+    public VelocityControl vc;
 
-	public void GetState() {
+    private bool flag = true;  // read mass and inertia once
+    private Rigidbody rb;
 
-		Vector3 worldDown = vc.transform.InverseTransformDirection (Vector3.down);
-		float Pitch = worldDown.z; // Small angle approximation
-		float Roll = -worldDown.x; // Small angle approximation
-		float Yaw = vc.transform.eulerAngles.y;
+    public void GetState() {
+        if (rb == null) rb = vc.GetComponent<Rigidbody>();
+        Transform t = vc.transform;
 
-//		float Pitch = cc.transform.eulerAngles.x;
-//		Pitch = (Pitch > 180) ? Pitch - 360 : Pitch;
-//		Pitch = Pitch / 180.0f * 3.1416f; // Convert to radians
-//
-//		float Roll = cc.transform.eulerAngles.z;
-//		Roll = (Roll > 180.0f) ? Roll - 360.0f : Roll;
-//		Roll = Roll / 180.0f * 3.1416f; // Convert to radians
-//
-//		float Yaw = cc.transform.eulerAngles.y;
-//		Yaw = (Yaw > 180.0f) ? Yaw - 360.0f : Yaw;
-//		Yaw = Yaw / 180.0f * 3.1416f; // Convert to radians
+        Vector3 worldDown = t.InverseTransformDirection(Vector3.down);
+        float pitch = worldDown.z;   // small-angle approximation
+        float roll = -worldDown.x;
+        float yaw = t.eulerAngles.y;
+        Angles = new Vector3(pitch, yaw, roll);
 
-//		Altitude = cc.transform.position.y;
-//
-		Angles = new Vector3 (Pitch, Yaw, Roll);
+        Altitude = t.position.y;
+        VelocityVector = t.InverseTransformDirection(rb.linearVelocity);
+        AngularVelocityVector = t.InverseTransformDirection(rb.angularVelocity);
 
-		Altitude = vc.transform.position.y;
+        if (flag) {
+            Inertia = rb.inertiaTensor;
+            Mass = rb.mass;
+            flag = false;
+        }
+    }
 
-		VelocityVector = vc.transform.GetComponent<Rigidbody> ().velocity;
-		VelocityVector = vc.transform.InverseTransformDirection (VelocityVector);
-
-		AngularVelocityVector = vc.transform.GetComponent<Rigidbody> ().angularVelocity;
-		AngularVelocityVector = vc.transform.InverseTransformDirection (AngularVelocityVector);
-
-		if (flag) {
-			Inertia = vc.transform.GetComponent<Rigidbody> ().inertiaTensor;
-			Mass = vc.transform.GetComponent<Rigidbody> ().mass;
-			flag = false;
-		}
-
-	}
-
-	public void Reset() {
-		flag = true;
-		VelocityVector = Vector3.zero;
-		AngularVelocityVector = Vector3.zero;
-		Angles = Vector3.zero;
-		Altitude = 0.0f;
-
-		enabled = true;
-	}
+    public void Reset() {
+        flag = true;
+        VelocityVector = Vector3.zero;
+        AngularVelocityVector = Vector3.zero;
+        Angles = Vector3.zero;
+        Altitude = 0.0f;
+        enabled = true;
+    }
 }

@@ -1,0 +1,83 @@
+{
+    "version": 1,
+    "frequencyHz": 3500000000.0,
+    "bandwidthHz": 20000000.0,
+    "txPowerDbm": 30.0,
+    "noiseFigureDb": 7.0,
+    "maxDepth": 3,
+    "samplesPerSrc": 1000000,
+    "maxPathsPerSrc": 1000000,
+    "diffraction": true,
+    "refraction": true,
+    "topKPaths": 5,
+    "txBatch": 8,
+    "flightSpeed": 5.0,
+    "sampleDt": 0.5,
+    "waypointsFile": "flight_path.csv",
+    "txArray": {
+        "rows": 4,
+        "cols": 4,
+        "verticalSpacing": 0.5,
+        "horizontalSpacing": 0.5,
+        "pattern": "tr38901",
+        "polarization": "V"
+    },
+    "rxArray": {
+        "rows": 2,
+        "cols": 2,
+        "verticalSpacing": 0.5,
+        "horizontalSpacing": 0.5,
+        "pattern": "iso",
+        "polarization": "VH"
+    },
+    "antennaBoresight": {
+        "x": 0.0,
+        "y": 0.2419217824935913,
+        "z": 0.970295786857605
+    },
+    "droneArrayBoresightLocal": {
+        "x": 0.0,
+        "y": -1.0000001192092896,
+        "z": 1.1920928955078126e-7
+    },
+    "gridPoints": [
+        -30.0,
+        3.0,
+        -60.0,
+        0.0,
+        3.0,
+        -60.0,
+        30.0,
+        3.0,
+        -60.0,
+        -30.0,
+        3.0,
+        -50.0,
+        0.0,
+        3.0,
+        -50.0,
+        30.0,
+        3.0,
+        -50.0,
+        -30.0,
+        3.0,
+        -40.0,
+        0.0,
+        3.0,
+        -40.0,
+        30.0,
+        3.0,
+        -40.0
+    ],
+    "sceneMin": {
+        "x": -100.0,
+        "y": -1.1102230246251566e-16,
+        "z": -100.0
+    },
+    "sceneMax": {
+        "x": 100.0,
+        "y": 30.0,
+        "z": 100.0
+    },
+    "radioMapCellSize": 2.0
+}
