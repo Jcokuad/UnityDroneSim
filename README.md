@@ -105,6 +105,20 @@ To enable on-demand tracing, restart the server with `RF_LIVE_DIR=demo_rf` along
 
 `liveRf.timing.solveMs` measures the synchronized `PathSolver` call. `totalMs` also includes RF result extraction in the worker, and `/health` reports scene setup separately. To sample single-frame timings, keep playback paused, seek to successive frames, and wait for a `liveRf` result with the requested frame before seeking again. Compare the first solve separately from subsequent solves. The default loopback address is for development. Connecting a headset over a LAN requires a reachable bind address, and anyone who can reach this prototype can issue playback commands.
 
+#### Demo benchmark
+
+Measured on an **Apple M2 Mac** with **Sionna RT 2.2.0** and the Mitsuba **Metal** backend (`metal_ad_mono_polarized`). The bundled demo used 12 flight frames and 9 antenna positions. HTTP and WebSocket clients ran on localhost.
+
+| Measurement | Time | Scope |
+|---|---:|---|
+| Worker and scene setup | 849.5 ms | Load the scene, antenna arrays, and solver |
+| FastAPI ready | 1.37 s | Process launch to the first successful `GET /health` |
+| First live solve | 121.0 ms | One transmitter–receiver link |
+| Subsequent live solves | 55.6 ms median | 53.8–61.2 ms across 10 frames |
+| Live solve plus RF result extraction | 58.6 ms median | 56.5–64.1 ms across the same 10 frames |
+| HTTP seek to WebSocket result | 61.0 ms median | 59.1–67.5 ms across the same 10 frames |
+| Batch precompute | 3.95 s solve, 4.31 s with extraction | 108 antenna–frame links in one batch |
+
 #### Check the server from Unity Editor
 
 The existing Unity scene reads the baked file through `RFDataset`. Use this temporary script for a direct HTTP check of the new server. It runs in an empty Unity project, so the drone assets are optional for this check.
