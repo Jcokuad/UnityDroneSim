@@ -60,6 +60,88 @@ python precompute_rf.py demo_rf --radio-maps
 ```
  
 It should end with `Wrote .../rf_dataset.json`. It takes about a minute or less on a CPU.
+
+### Run the FastAPI replay without Unity
+
+From `rf-python/`, use Python 3.12 and a Sionna RT-supported backend:
+
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-server.txt
+python make_demo_export.py demo_rf
+python precompute_rf.py demo_rf --max-samples 12
+RF_DATASET=demo_rf/rf_dataset.json python -m uvicorn replay_server:app
+```
+
+The server starts paused on frame zero and owns playback for all viewers. Run a single Uvicorn worker so clients share one replay. Open `/docs` to inspect the HTTP endpoints. A scene exported from Unity can also be precomputed and replayed with the same commands.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Replay readiness and optional solver backend, version, and setup time |
+| `GET /v1/replay/state` | Current frame, positions, antenna, and precomputed RF entry |
+| `POST /v1/replay/commands` | `{"action":"play"}`, `{"action":"pause"}`, `{"action":"seek","frame":4}`, or `{"action":"select_antenna","antennaIndex":1}` |
+| `WS /v1/replay/events` | Full snapshot on connection, then the latest snapshots as state changes |
+
+To enable on-demand tracing, restart the server with `RF_LIVE_DIR=demo_rf` alongside `RF_DATASET`. Both paths must refer to the same run. Optionally set `RF_VARIANT` to the desired Mitsuba backend. The Sionna worker loads the scene once and solves one transmitter/receiver pair at a time. The replay always includes `rf` for the current frame, while `liveRf` identifies the frame, antenna, and source revision used for its calculation. Compare those indices against the current snapshot before drawing live paths. A seek or antenna switch invalidates results still in flight, and the worker skips frames that have already passed while it was busy.
+
+`liveRf.timing.solveMs` measures the synchronized `PathSolver` call. `totalMs` also includes RF result extraction in the worker, and `/health` reports scene setup separately. To sample single-frame timings, keep playback paused, seek to successive frames, and wait for a `liveRf` result with the requested frame before seeking again. Compare the first solve separately from subsequent solves. The default loopback address is for development. Connecting a headset over a LAN requires a reachable bind address, and anyone who can reach this prototype can issue playback commands.
+
+#### Check the server from Unity Editor
+
+The existing Unity scene reads the baked file through `RFDataset`. Use this temporary script for a direct HTTP check of the new server. It runs in an empty Unity project, so the drone assets are optional for this check.
+
+1. Start FastAPI on the same computer and confirm `http://127.0.0.1:8000/health` reports `ready`.
+2. Save the following in `Assets/ReplayServerProbe.cs` and attach it to an empty GameObject. Press Play and check the Unity Console.
+3. In `http://127.0.0.1:8000/docs`, send `{"action":"seek","frame":4}` to `POST /v1/replay/commands`. The next Unity log should show `frame=4 playing=False`. Send `{"action":"play"}` and check that the frame advances. With live tracing enabled, the Console should also report `Live RF frame 4` after seeking while paused.
+
+```csharp
+using System.Collections;
+using UnityEngine;
+using UnityEngine.Networking;
+
+public class ReplayServerProbe : MonoBehaviour
+{
+    [System.Serializable] private class LiveResult { public int frame; }
+    [System.Serializable] private class Snapshot
+    {
+        public int frame;
+        public bool playing;
+        public float[] dronePositionM;
+        public LiveResult liveRf;
+    }
+
+    public string serverUrl = "http://127.0.0.1:8000";
+
+    private IEnumerator Start()
+    {
+        while (true)
+        {
+            using (var request = UnityWebRequest.Get(serverUrl + "/v1/replay/state"))
+            {
+                request.timeout = 5;
+                yield return request.SendWebRequest();
+                if (request.result == UnityWebRequest.Result.Success)
+                {
+                    var state = JsonUtility.FromJson<Snapshot>(request.downloadHandler.text);
+                    var p = state.dronePositionM;
+                    transform.position = new Vector3(p[0], p[1], p[2]);
+                    Debug.Log($"frame={state.frame} playing={state.playing} position={transform.position}");
+                    if (state.liveRf != null)
+                        Debug.Log($"Live RF frame {state.liveRf.frame}");
+                }
+                else
+                {
+                    Debug.LogError($"Replay server request failed: {request.error}");
+                }
+            }
+            yield return new WaitForSecondsRealtime(0.25f);
+        }
+    }
+}
+```
+
+If Unity blocks plain HTTP, enable it for development builds in Player Settings or use a local HTTPS endpoint. For the WebSocket check, connect a WebSocket client to `ws://127.0.0.1:8000/v1/replay/events` and confirm it receives an initial snapshot and a new snapshot after a seek. To check the existing Unity ray visualization separately, generate `rf_dataset.json` from the Unity scene as described below and press Play. The HTTP probe does not wire the server into the existing ray renderer.
  
 ### 4. Generate the radio data
  
