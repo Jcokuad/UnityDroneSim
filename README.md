@@ -5,15 +5,33 @@
 
 ---
  
-This branch (`unity6-sionna-drone`) ports the simulator to **Unity 6** and adds a ray-traced radio link between a movable ground antenna and the drone, computed with [NVIDIA Sionna RT](https://nvlabs.github.io/sionna/). Both radios are modeled as **phased arrays**: grids of small antennas that can steer a beam electronically.
- 
-The radio physics is too slow to run live, so it's **precomputed in Python** and played back in Unity:
- 
+The Unity 6 simulator uses [NVIDIA Sionna RT](https://nvlabs.github.io/sionna/) to model the radio link between a movable ground antenna and the drone. Both radios use phased arrays. The `fastapi-sionna-replay` branch serves the same precomputed dataset to multiple clients and can also calculate individual links on demand.
+
+### Architecture
+
+```mermaid
+flowchart TD
+    exportSource["Unity scene exporter or Python demo generator"]
+    sceneInputs["Scene XML and meshes, flight-path CSV, RF config"]
+    precompute["Python precompute · Sionna RT"]
+    dataset["rf_dataset.json · flight frames and RF results"]
+    unityLocal["Unity scene · local ray renderer"]
+    api["FastAPI · owns playback clock, frame, and antenna selection"]
+    worker["Optional Sionna RT worker · one link at a time"]
+    clients["HTTP and WebSocket clients"]
+
+    exportSource --> sceneInputs
+    sceneInputs --> precompute --> dataset
+    dataset -->|"Load from disk"| unityLocal
+    dataset -->|"Load at startup"| api
+    sceneInputs -.->|"Load when live tracing is enabled"| worker
+    api -.->|"Current flight frame and antenna"| worker
+    worker -.->|"Paths, RF metrics, and solve time"| api
+    clients -->|"HTTP · play, pause, seek, or select antenna"| api
+    api -->|"HTTP snapshot or WebSocket stream · frame, poses, and RF results"| clients
 ```
-Unity: Tools > RF > Export Sionna Scene  ->  Assets/StreamingAssets/RF/{scene.xml, meshes/, rf_config.json}
-Python: rf-python/precompute_rf.py       ->  Assets/StreamingAssets/RF/rf_dataset.json
-Unity: Play                              ->  looks up and draws the precomputed results
-```
+
+Each server snapshot includes the precomputed result for its current frame. Live results carry their own frame, antenna, and source revision so clients can tell when a result belongs to an earlier pose. The [Unity Editor probe](#check-the-server-from-unity-editor) reads HTTP snapshots. The existing Unity ray renderer uses the dataset directly.
  
 ### Requirements
  
