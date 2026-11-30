@@ -74,8 +74,6 @@ cd /mnt/c/PATH/TO/UnityDroneSim/rf-python
 python precompute_rf.py ../Assets/StreamingAssets/RF --radio-maps
 ```
  
-With an NVIDIA GPU set up for CUDA in WSL, add `--variant cuda_ad_mono_polarized` for a faster run.
- 
 Re-run steps 2 and 3 after changing buildings, the flight path, arrays, the antenna grid or the RF settings.
  
 ### 5. Play
