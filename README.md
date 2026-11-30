@@ -1,62 +1,122 @@
-# Unity Drone Simulator
+## Unity 6 version with Sionna RT radio links
 
-**A drone created for Unity with realistic drone physics, intended for Reinforcement Learning Simulation.**
-
-*Project AutoQuad, Spring 2018, UAVs @ Berkeley & Machine Learning @ Berkeley*
 
 ![alt text](sim_image.png)
 
 ---
-
-### Setup Instructions
-
-1. Download Blender: <a>https://www.blender.org/download/</a>
-2. Download Unity 2017: <a>https://unity3d.com/get-unity/download/</a>
-3. Clone this repo, master
-    1. **master**: Currently velocity_control, stable (supports ML-Agents)
-    2. velocity_control: for development of realistic velocity control for drone, supports ML-Agents interface
-		1. ML-Agents v0.3.1b as of right now (0.3 necessary)
-    3. custom_physics: Roll, Pitch, Yaw, Throttle PID control [1]
-    4. cubedrone: precursor to velocity control branch
-4. Open Up Unity, and select Open and navigate to the root directory of this repository.
-5. Press Play to run the simulation
-    1. velocity control branch
-        1. I: FORWARD + STRAIGHT (default action in player mode)
-        2. J: FORWARD + LEFT
-        3. L: FORWARD + RIGHT
-    2. custom_physics branch (behind on environment and ml-agents code)
-        1. I: PITCH FORWARD
-        2. K: PITCH BACKWARD
-        3. J: ROLL LEFT
-        4. L: ROLL RIGHT
-        5. W: THROTTLE UP
-        6. S: THROTTLE DOWN
-        7. A: YAW LEFT
-        8. D: YAW RIGHT
-6. To Build: File -> Build Settings, Build, and then select the 
-    1. Make sure the build settings are all correct for your environment
-7. See the <a href="https://github.com/suneelbelkhale/AutoQuad">AutoQuad repository</a> for ML-Agents code to interface with the environment.
-    1. Includes sample Imitation Learning and RL approaches
-
----
-### State Spaces
-
-Choose between the following two states by toggling the use_new_state boolean in the DroneAgent.cs script (or in inspector under DroneParent -> DroneAgent).
-
-1. New state space (5 elements in this order)
-    1. Heading (direction, normalized -1 to 1)
-    2. Distance from target
-    3. forward velocity (normalized)
-    4. yaw rate (normalized)
-    5. collision (1 or 0)
-2. Old state (13 elements in this order)
-    1. (X,Y,Z) velocity
-    2. (X,Y,Z) position
-    3. (X,Y,Z) Euler angles
-    4. (X,Y,Z) Target Position
-    5. collision (1 or 0)
-
-Observations are 128x128 grayscale images.
+ 
+This branch (`unity6-sionna-drone`) ports the simulator to **Unity 6** and adds a ray-traced radio link between a movable ground antenna and the drone, computed with [NVIDIA Sionna RT](https://nvlabs.github.io/sionna/). Both radios are modeled as **phased arrays**: grids of small antennas that can steer a beam electronically.
+ 
+The radio physics is too slow to run live, so it's **precomputed in Python** and played back in Unity:
+ 
+```
+Unity: Tools > RF > Export Sionna Scene  ->  Assets/StreamingAssets/RF/{scene.xml, meshes/, rf_config.json}
+Python: rf-python/precompute_rf.py       ->  Assets/StreamingAssets/RF/rf_dataset.json
+Unity: Play                              ->  looks up and draws the precomputed results
+```
+ 
+### Requirements
+ 
+| Tool | Version | Notes |
+|---|---|---|
+| Unity | **6.0 LTS** (6000.0.x) or **6.1** | Install through Unity Hub. Project uses URP and the Input System package. |
+| Blender | **4.5 LTS**, Windows `.msi` installer | Unity uses it to convert `Assets/Models/drone.blend`. Don't use the Store, Steam or portable versions, which Unity may not detect. |
+| Git | any | |
+| Python | 3.10+ in **WSL2 Ubuntu** (recommended) | Only needed to run the RF precompute. |
+ 
+### 1. Get the project
+ 
+```powershell
+git clone -b unity6-sionna-drone https://github.com/Jcokuad/UnityDroneSim.git
+```
+ 
+In **Unity Hub**, click **Add > Add project from disk** and select the cloned `UnityDroneSim` folder, the one that contains `Assets`. The first open takes a few minutes while Unity rebuilds its `Library` cache.
+ 
+If Unity shows an API updater prompt, accept it. The Console should have no red errors.
+ 
+### 2. Check the drone imported
+ 
+Click `Assets/Models/drone` in the Project window. If the preview is empty, Blender isn't installed or isn't the default app for `.blend` files. Install Blender, then right-click the model and choose **Reimport**.
+ 
+### 3. Set up Python (one time)
+ 
+In PowerShell as Administrator, run `wsl --install -d Ubuntu-24.04` and reboot. Then, in the Ubuntu terminal:
+ 
+```bash
+sudo apt update && sudo apt install -y python3-venv llvm
+python3 -m venv ~/sionna
+source ~/sionna/bin/activate
+pip install -r /mnt/c/PATH/TO/UnityDroneSim/rf-python/requirements.txt
+```
+ 
+`llvm` lets Sionna run on the CPU. Windows drives appear under `/mnt/c/...` inside Ubuntu.
+ 
+**Optional check:** this runs Sionna on a small built-in test scene, without Unity.
+ 
+```bash
+cd /mnt/c/PATH/TO/UnityDroneSim/rf-python
+python make_demo_export.py demo_rf
+python precompute_rf.py demo_rf --radio-maps
+```
+ 
+It should end with `Wrote .../rf_dataset.json`. It takes about a minute or less on a CPU.
+ 
+### 4. Generate the radio data
+ 
+`rf_dataset.json` isn't stored in the repo, because it's generated. Create it before pressing Play:
+ 
+1. Open the main scene: `Assets/Scenes/SCENE_NAME.unity`.
+2. In Unity: **Tools > RF > Export Sionna Scene**.
+3. In Ubuntu:
+```bash
+source ~/sionna/bin/activate
+cd /mnt/c/PATH/TO/UnityDroneSim/rf-python
+python precompute_rf.py ../Assets/StreamingAssets/RF --radio-maps
+```
+ 
+With an NVIDIA GPU set up for CUDA in WSL, add `--variant cuda_ad_mono_polarized` for a faster run.
+ 
+Re-run steps 2 and 3 after changing buildings, the flight path, arrays, the antenna grid or the RF settings.
+ 
+### 5. Play
+ 
+Press **Play** and click inside the Game view. The HUD in the top left shows the live link.
+ 
+| Keys | Action |
+|---|---|
+| `I` / `K`, `J` / `L` | Fly forward/back, left/right |
+| `A` / `D`, `W` / `S` | Turn, climb/descend |
+| `P`, `R`, `T` | Flight path: play/stop, restart, switch Replay/Fly mode |
+| `Shift` + `W A S D`, `Shift` + `Q` / `E` | Move the ground antenna, lower/raise it |
+| `Shift` + `G` | Snap the antenna to the nearest precomputed point |
+| `1` – `4` | Beam mode: single element, steer at drone, best beam, optimal |
+| `V`, `M`, `H` | Toggle rays, coverage map, HUD |
+ 
+The Game view's **Display** dropdown switches between the third-person chase camera (Display 1) and first-person (Display 2).
+ 
+**Reading the scene.** The lines are radio paths. Green is line of sight, cyan is a reflection, orange passed through a wall, and magenta bent around an edge. Thicker lines carry more power. The HUD compares four beamforming strategies, and SNR above 0 dB means a usable link.
+ 
+Results exist only at the precomputed antenna grid points and flight samples. When the antenna or drone is between them, the nearest one is shown, and white lines mark the snap.
+ 
+### Project layout
+ 
+| Path | Contents |
+|---|---|
+| `Assets/Scripts/VelocityControl/` | Flight controller (from the original repo, updated for Unity 6) |
+| `Assets/Scripts/RF/` | Flight path follower, phased arrays, antenna grid, RF playback and HUD |
+| `Assets/Editor/SionnaSceneExporter.cs` | **Tools > RF > Export Sionna Scene** |
+| `Assets/StreamingAssets/RF/` | `flight_path.csv` (waypoints, `x,y,z` in metres), exported scene, generated results |
+| `rf-python/precompute_rf.py` | Sionna RT precompute |
+| `rf-python/make_demo_export.py` | Standalone test scene for checking the Python setup |
+ 
+### Troubleshooting
+ 
+- **Pink materials**: open Window > Rendering > Render Pipeline Converter, choose "Built-in to URP", tick **Material Upgrade**, then click **Initialize And Convert**.
+- **HUD says "No RF dataset loaded"**: run step 4.
+- **Console warns that the flight paths differ in length**: the CSV, speed or time step changed after precomputing. Re-run step 4.
+- **Keys do nothing**: click the Game view first, and check that the **Input System** package is installed in Package Manager.
+- **`LLVM` errors in Python**: run `sudo apt install llvm` in Ubuntu.
+- **Export log says "enable Read/Write"**: select that model and tick **Read/Write** in its import settings.
 
 ---
 ### Members 
